@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Alumni;
 use App\Models\Faculty;
 use App\Models\StudyProgram;
 use App\Models\User;
@@ -33,7 +34,9 @@ class AutoReportController extends Controller
         return view('reports.auto-form', [
             'faculties' => $isUniversityScoped ? Faculty::orderBy('name')->get() : collect(),
             'programStudies' => $isUniversityScoped ? StudyProgram::orderBy('name')->get() : collect(),
-            'defaultYear' => now()->year,
+            // The latest graduation year anyone has answered for: the current
+            // year usually has no graduates with tracer data yet.
+            'defaultYear' => Alumni::whereHas('tracerResponse')->max('graduation_year') ?? now()->year,
         ]);
     }
 

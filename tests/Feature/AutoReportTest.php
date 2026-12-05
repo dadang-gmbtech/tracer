@@ -33,6 +33,21 @@ class AutoReportTest extends TestCase
             ->assertSee('Laporan Tracer Otomatis');
     }
 
+    public function test_the_form_defaults_to_the_latest_graduation_year_with_tracer_data(): void
+    {
+        foreach ([2023, 2025] as $year) {
+            TracerResponse::factory()->create(['alumni_id' => Alumni::factory()->create(['graduation_year' => $year])->id]);
+        }
+        Alumni::factory()->create(['graduation_year' => 2026]); // no tracer answers yet
+
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
+
+        $html = $this->actingAs($admin)->get(route('reports.auto.form'))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/<input[^>]*name="year"[^>]*value="2025"/', $html);
+    }
+
     public function test_admin_universitas_can_download_the_generated_pdf(): void
     {
         $faculty = Faculty::factory()->create(['name' => 'Fakultas Contoh']);

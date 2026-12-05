@@ -52,7 +52,12 @@
     @endphp
 
     @if (! $current)
-        <p class="muted">Belum ada data alumni untuk tahun lulus {{ $year }} pada cakupan ini.</p>
+        <p class="muted">
+            Belum ada data alumni untuk tahun lulus {{ $year }} pada cakupan ini, sehingga bagian-bagian laporan per tahun tidak ditampilkan.
+            @if ($trendYears)
+                Tahun lulus yang memiliki data: {{ min($trendYears) }}&ndash;{{ max($trendYears) }}. Buat ulang laporan dengan memilih salah satu tahun tersebut.
+            @endif
+        </p>
     @else
         @php
             $tidakMengisi = max(0, $current['jumlah_alumni'] - $current['responden']);
