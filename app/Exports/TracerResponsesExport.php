@@ -8,6 +8,7 @@ use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 
 /**
  * Column order matches the official "Pelaporan Tracer Study" national
@@ -20,8 +21,11 @@ use Maatwebsite\Excel\Concerns\WithMapping;
  * with thousands of alumni exceeded PHP's memory_limit building the whole
  * result set (with its eager-loaded relations) in memory before handing it
  * to the writer.
+ *
+ * WithStrictNullComparison: without it Laravel Excel writes 0 as an empty
+ * cell, so a 0 answer (e.g. a checkbox code left unticked) would vanish.
  */
-class TracerResponsesExport implements FromQuery, WithChunkReading, WithHeadings, WithMapping
+class TracerResponsesExport implements FromQuery, WithChunkReading, WithHeadings, WithMapping, WithStrictNullComparison
 {
     public function __construct(private readonly Builder $alumniQuery) {}
 
@@ -62,7 +66,10 @@ class TracerResponsesExport implements FromQuery, WithChunkReading, WithHeadings
         ];
 
         foreach (TracerFieldCodes::codes() as $code) {
-            $row[] = $r?->{$code};
+            $value = $r?->{$code};
+            // The checkbox codes (f401-f415, f1601-f1613) are cast to bool on
+            // the model; the national template expects 0/1, not TRUE/FALSE.
+            $row[] = is_bool($value) ? (int) $value : $value;
         }
 
         return $row;

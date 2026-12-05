@@ -6,6 +6,7 @@ use App\Models\Alumni;
 use App\Models\EmployerResponse;
 use App\Models\Faculty;
 use App\Models\StudyProgram;
+use App\Models\TracerResponse;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,6 +34,25 @@ class ExportTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
+    public function test_checkbox_codes_are_exported_as_0_or_1_not_true_or_false(): void
+    {
+        $alumni = Alumni::factory()->create();
+        TracerResponse::factory()->create(['alumni_id' => $alumni->id, 'f401' => true, 'f402' => false, 'f1601' => true]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
+
+        $response = $this->actingAs($admin)->get(route('export.tracer'));
+
+        $rows = Excel::toCollection(null, $response->getFile()->getPathname())->first();
+        $headers = $rows[0]->all();
+        $row = $rows[1]->all();
+
+        $this->assertSame(1, $row[array_search('F401', $headers, true)]);
+        $this->assertSame(0, $row[array_search('F402', $headers, true)]);
+        $this->assertSame(1, $row[array_search('F1601', $headers, true)]);
     }
 
     public function test_the_tracer_export_form_renders(): void

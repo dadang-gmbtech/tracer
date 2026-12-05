@@ -52,7 +52,7 @@ class TracerValueParser
             return null;
         }
 
-        return $v === '1';
+        return in_array(strtolower($v), ['1', 'true'], true);
     }
 
     /**
