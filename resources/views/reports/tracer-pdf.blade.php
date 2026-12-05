@@ -122,11 +122,7 @@
                         );
                     @endphp
                     @if (count($respondenSlices))
-                        <svg width="120" height="120" viewBox="0 0 120 120">
-                            @foreach ($respondenSlices as $slice)
-                                <path d="{{ $slice['path'] }}" fill="{{ $slice['color'] }}" />
-                            @endforeach
-                        </svg>
+                        <img src="{{ \App\Support\PieChartSvg::dataUri($respondenSlices) }}" width="120" height="120" alt="">
                         <div class="legend">
                             @foreach ($respondenSlices as $slice)
                                 <span class="legend-item"><span class="legend-swatch" style="background: {{ $slice['color'] }};"></span>{{ $slice['label'] }}: {{ $n($slice['value']) }} ({{ $pct($slice['percent']) }})</span>
@@ -176,11 +172,7 @@
                         </table>
                     </td>
                     <td width="45%">
-                        <svg width="120" height="120" viewBox="0 0 120 120">
-                            @foreach ($statusSlices as $slice)
-                                <path d="{{ $slice['path'] }}" fill="{{ $slice['color'] }}" />
-                            @endforeach
-                        </svg>
+                        <img src="{{ \App\Support\PieChartSvg::dataUri($statusSlices) }}" width="120" height="120" alt="">
                         <div class="legend">
                             @foreach ($statusSlices as $slice)
                                 <span class="legend-item"><span class="legend-swatch" style="background: {{ $slice['color'] }};"></span>{{ $slice['label'] }}: {{ $n($slice['value']) }} ({{ $pct($slice['percent']) }})</span>
@@ -635,6 +627,10 @@
         @include('reports.partials.analysis', ['lines' => $analysis['sections']['pengguna_alumni'] ?? []])
     @else
         <p class="muted">Belum ada data kuesioner Pengguna Alumni untuk cakupan ini.</p>
+    @endif
+
+    @if ($current && $nationalStatistics['total_responden'] > 0)
+        @include('reports.partials.national-statistics', ['stats' => $nationalStatistics])
     @endif
 
     @if (! empty($analysis['sections']))

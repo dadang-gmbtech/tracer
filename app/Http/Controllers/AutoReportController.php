@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\DashboardService;
 use App\Services\EmployerDashboardService;
 use App\Services\ReportAnalysisService;
+use App\Services\TracerStatisticsService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -41,6 +42,7 @@ class AutoReportController extends Controller
         DashboardService $dashboard,
         EmployerDashboardService $employerDashboard,
         ReportAnalysisService $analyzer,
+        TracerStatisticsService $statistics,
     ): Response {
         Gate::authorize('export-data');
 
@@ -74,6 +76,10 @@ class AutoReportController extends Controller
             ? $analyzer->analyze($year, $history, $facultyRecap['rows'], $employerSummary['total'])
             : ['sections' => [], 'ringkasan' => []];
 
+        // The national system's per-question statistics, added after the
+        // report's own sections without changing them.
+        $nationalStatistics = $statistics->forAlumni($dashboard->loadAlumni($user, $filters)->where('graduation_year', $year));
+
         $pdf = Pdf::loadView('reports.tracer-pdf', [
             'year' => $year,
             'scopeLabel' => $this->scopeLabel($user, $filters),
@@ -84,6 +90,7 @@ class AutoReportController extends Controller
             'breakdown' => $breakdown,
             'analysis' => $analysis,
             'employerSummary' => $employerSummary,
+            'nationalStatistics' => $nationalStatistics,
             'generatedBy' => $user->name,
             'generatedAt' => now(),
         ])->setPaper('a4');

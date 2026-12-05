@@ -48,6 +48,27 @@ class PieChartSvg
         return $slices;
     }
 
+    /**
+     * The slices as an <img> src. dompdf doesn't draw inline <svg> elements
+     * (it silently leaves them out), but it does render an SVG image.
+     *
+     * @param  list<array{color: string, path: string}>  $slices  from slices()
+     */
+    public static function dataUri(array $slices, float $size = 120): string
+    {
+        $paths = implode('', array_map(
+            fn (array $slice) => sprintf('<path d="%s" fill="%s"/>', $slice['path'], htmlspecialchars($slice['color'], ENT_QUOTES)),
+            $slices,
+        ));
+
+        $svg = sprintf(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="%1$F" height="%1$F" viewBox="0 0 %1$F %1$F">%2$s</svg>',
+            $size, $paths,
+        );
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
+    }
+
     private static function slicePath(float $fraction, float $startAngle, float $radius, float $cx, float $cy): string
     {
         // A single 100%-share slice can't be drawn as one arc (the start and
