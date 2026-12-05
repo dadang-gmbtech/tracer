@@ -12,7 +12,7 @@
                 <div class="bg-green-50 text-green-700 text-sm rounded-md p-4">{{ session('status') }}</div>
             @endif
 
-            <x-master-wilayah-import />
+            <x-master-wilayah-tabs />
 
             <div class="bg-white shadow-sm rounded-lg overflow-hidden">
                 <table class="min-w-full text-sm text-left">

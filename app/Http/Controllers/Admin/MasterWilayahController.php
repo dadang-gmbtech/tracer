@@ -12,6 +12,7 @@ use App\Models\Country;
 use App\Models\Province;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -24,6 +25,19 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class MasterWilayahController extends Controller
 {
+    public function index(): View
+    {
+        $this->authorize('viewAny', Country::class);
+        $this->authorize('viewAny', Province::class);
+        $this->authorize('viewAny', City::class);
+
+        return view('admin.master-wilayah.index', [
+            'countryCount' => Country::count(),
+            'provinceCount' => Province::count(),
+            'cityCount' => City::count(),
+        ]);
+    }
+
     public function template(): BinaryFileResponse
     {
         $this->authorizeImport();

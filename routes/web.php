@@ -111,6 +111,7 @@ Route::middleware(['auth'])->group(function () {
             ->except(['show'])
             ->parameters(['program-studies' => 'programStudy']);
 
+        Route::get('master-wilayah', [MasterWilayahController::class, 'index'])->name('master-wilayah.index');
         Route::get('master-wilayah/template', [MasterWilayahController::class, 'template'])->name('master-wilayah.template');
         Route::post('master-wilayah/import', [MasterWilayahController::class, 'import'])->name('master-wilayah.import');
         Route::resource('countries', CountryController::class)->except(['show']);

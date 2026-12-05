@@ -149,15 +149,22 @@ class MasterWilayahImportTest extends TestCase
         );
     }
 
-    public function test_the_master_pages_show_the_single_master_wilayah_import(): void
+    public function test_the_wilayah_page_holds_the_only_import_and_the_menu_has_one_wilayah_entry(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('Admin Universitas');
 
+        $this->actingAs($admin)->get(route('admin.master-wilayah.index'))
+            ->assertOk()
+            ->assertSee(route('admin.master-wilayah.import'))
+            ->assertSee(route('admin.master-wilayah.index'))
+            ->assertDontSee('>Negara</a>', false);
+
         foreach (['admin.countries.index', 'admin.provinces.index', 'admin.cities.index'] as $route) {
             $this->actingAs($admin)->get(route($route))
                 ->assertOk()
-                ->assertSee(route('admin.master-wilayah.import'));
+                ->assertSee(route('admin.master-wilayah.index'))
+                ->assertDontSee(route('admin.master-wilayah.import'));
         }
     }
 
