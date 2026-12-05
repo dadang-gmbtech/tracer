@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Alumni;
 use App\Models\Faculty;
+use App\Models\Province;
 use App\Models\StudyProgram;
 use App\Models\TracerResponse;
 use App\Models\User;
@@ -91,6 +92,30 @@ class TracerImportTest extends TestCase
             'alumni_id' => $alumni->id,
             'f8' => 1,
             'f502' => 2,
+        ]);
+    }
+
+    public function test_a_non_country_code_in_f5a0_becomes_id_when_the_work_province_is_in_indonesia(): void
+    {
+        $province = Province::factory()->create(['code' => '33', 'name' => 'Jawa Tengah']);
+        $alumni = Alumni::factory()->create(['nim' => 'A1A100AAA']);
+
+        $file = $this->csvFile([[
+            'NIM/Nomor Mhs' => $alumni->nim,
+            'F8' => 1,
+            'F5A0' => 2993,
+            'F5A1' => $province->code,
+        ]]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
+
+        $this->actingAs($admin)->post(route('tracer.import'), ['file' => $file]);
+
+        $this->assertDatabaseHas('tracer_responses', [
+            'alumni_id' => $alumni->id,
+            'f5a0' => 'ID',
+            'work_province_id' => $province->id,
         ]);
     }
 

@@ -8,6 +8,7 @@ use App\Models\Province;
 use App\Models\StudyProgram;
 use App\Models\User;
 use App\Services\AlumniProvisioningService;
+use App\Support\CountryCode;
 use App\Support\ImportScopeGuard;
 use App\Support\TracerFieldCodes;
 use App\Support\TracerValueParser;
@@ -195,14 +196,16 @@ class TracerResponsesImport implements SkipsEmptyRows, ToCollection, WithCalcula
 
     private function mapRow(Collection $row, Collection $provincesByCode, Collection $citiesByCode): array
     {
-        $workProvinceId = $provincesByCode->get(TracerValueParser::str($row['f5a1'] ?? null))?->id;
+        $workProvince = $provincesByCode->get(TracerValueParser::str($row['f5a1'] ?? null));
         $workCityId = $citiesByCode->get(TracerValueParser::str($row['f5a2'] ?? null))?->id;
 
-        $data = ['work_province_id' => $workProvinceId, 'work_city_id' => $workCityId];
+        $data = ['work_province_id' => $workProvince?->id, 'work_city_id' => $workCityId];
 
         foreach (TracerFieldCodes::codes() as $code) {
             $data[$code] = $this->castValue($code, $row[$code] ?? null);
         }
+
+        $data['f5a0'] = CountryCode::normalize($data['f5a0'], $workProvince);
 
         return $data;
     }
