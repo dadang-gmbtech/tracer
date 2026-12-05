@@ -56,6 +56,36 @@ class TracerFieldCodes
         return [...self::exportColumns(), 'waktu_update'];
     }
 
+    /**
+     * The answers the national system accepts for each option/rating code
+     * (mirrors TracerFormRequest). The export blanks anything else, such as
+     * the 0 that imported files use for "not asked".
+     *
+     * @return array<string, list<int>>
+     */
+    public static function allowedOptions(): array
+    {
+        $options = [
+            'f8' => [1, 2, 3, 4, 5],
+            'f1101' => [1, 2, 3, 5, 6, 7],
+            'f5c' => [1, 2, 4],
+            'f5d' => [1, 2, 3],
+            'f5e' => self::F5E_VALUES,
+            'f18a' => [1, 2],
+            'f1201' => [1, 2, 3, 4, 5, 6, 7, 8],
+            'f14' => [1, 2, 3, 4, 5],
+            'f15' => [1, 2, 3, 4],
+            'f301' => [1, 2, 3],
+            'f1001' => [1, 2, 3, 4, 5],
+        ];
+
+        foreach ([...range(1761, 1782), ...range(21, 37)] as $code) {
+            $options["f{$code}"] = [1, 2, 3, 4, 5];
+        }
+
+        return $options;
+    }
+
     /** Small select/rating codes (1-5 scale or short enumerated options). */
     public static function integerCodes(): array
     {

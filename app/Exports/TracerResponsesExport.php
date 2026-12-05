@@ -2,6 +2,8 @@
 
 namespace App\Exports;
 
+use App\Models\TracerResponse;
+use App\Support\CountryCode;
 use App\Support\TracerFieldCodes;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
@@ -35,7 +37,7 @@ class TracerResponsesExport implements FromQuery, WithChunkReading, WithHeadings
         // FromQuery's docblock) — without a unique, deterministic order,
         // LIMIT/OFFSET paging can skip or duplicate rows across chunks.
         return $this->alumniQuery
-            ->with(['studyProgram', 'tracerResponse'])
+            ->with(['studyProgram', 'tracerResponse.workProvince', 'tracerResponse.workCity.province'])
             ->orderBy('id');
     }
 
@@ -65,13 +67,46 @@ class TracerResponsesExport implements FromQuery, WithChunkReading, WithHeadings
             $alumni->npwp,
         ];
 
+        $allowedOptions = TracerFieldCodes::allowedOptions();
+        $location = $r ? $this->location($r) : [];
+
         foreach (TracerFieldCodes::codes() as $code) {
-            $value = $r?->{$code};
+            $value = array_key_exists($code, $location) ? $location[$code] : $r?->{$code};
+
             // The checkbox codes (f401-f415, f1601-f1613) are cast to bool on
             // the model; the national template expects 0/1, not TRUE/FALSE.
-            $row[] = is_bool($value) ? (int) $value : $value;
+            if (is_bool($value)) {
+                $value = (int) $value;
+            }
+
+            if ($value !== null && isset($allowedOptions[$code]) && ! in_array((int) $value, $allowedOptions[$code], true)) {
+                $value = null;
+            }
+
+            $row[] = $value;
         }
 
         return $row;
+    }
+
+    /**
+     * F5A0/F5A1/F5A2 as the national system validates them: the city must
+     * lie in the province. A missing province is taken from the city; a city
+     * outside the province is left blank.
+     *
+     * @return array{f5a0: ?string, f5a1: ?string, f5a2: ?string}
+     */
+    private function location(TracerResponse $response): array
+    {
+        $province = $response->workProvince ?? $response->workCity?->province;
+        $city = $response->workCity && $province && $response->workCity->province_id === $province->id
+            ? $response->workCity
+            : null;
+
+        return [
+            'f5a0' => CountryCode::normalize($response->f5a0, $province),
+            'f5a1' => $province?->code,
+            'f5a2' => $city?->code,
+        ];
     }
 }

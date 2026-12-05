@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Alumni;
+use App\Models\City;
 use App\Models\EmployerResponse;
 use App\Models\Faculty;
+use App\Models\Province;
 use App\Models\StudyProgram;
 use App\Models\TracerResponse;
 use App\Models\User;
@@ -53,6 +55,63 @@ class ExportTest extends TestCase
         $this->assertSame(1, $row[array_search('F401', $headers, true)]);
         $this->assertSame(0, $row[array_search('F402', $headers, true)]);
         $this->assertSame(1, $row[array_search('F1601', $headers, true)]);
+    }
+
+    /** @return array<string, mixed> the exported row of the only alumni, keyed by header */
+    private function exportedTracerRow(): array
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
+
+        $response = $this->actingAs($admin)->get(route('export.tracer'));
+        $rows = Excel::toCollection(null, $response->getFile()->getPathname())->first();
+
+        return array_combine($rows[0]->all(), $rows[1]->all());
+    }
+
+    public function test_option_codes_holding_values_the_national_system_rejects_are_exported_blank(): void
+    {
+        $alumni = Alumni::factory()->create();
+        TracerResponse::factory()->create([
+            'alumni_id' => $alumni->id,
+            'f1776' => 0, 'f28' => 0, 'f301' => 0, 'f5e' => 2993,
+            'f1761' => 4, 'f21' => 5, 'f502' => 0,
+        ]);
+
+        $row = $this->exportedTracerRow();
+
+        $this->assertNull($row['F1776']);
+        $this->assertNull($row['F28']);
+        $this->assertNull($row['F301']);
+        $this->assertNull($row['F5E']);
+        $this->assertSame(4, $row['F1761']);
+        $this->assertSame(5, $row['F21']);
+        // A count where 0 is a real answer (0 bulan) is kept.
+        $this->assertSame(0, $row['F502']);
+    }
+
+    public function test_work_location_is_exported_with_a_city_that_lies_in_the_province(): void
+    {
+        $jakarta = Province::factory()->create(['code' => '10000', 'name' => 'DKI Jakarta']);
+        $jakartaPusat = City::factory()->create(['code' => '10100', 'province_id' => $jakarta->id]);
+        $banten = Province::factory()->create(['code' => '280000', 'name' => 'Banten']);
+
+        $noProvince = Alumni::factory()->create(['graduation_year' => 2020]);
+        TracerResponse::factory()->create([
+            'alumni_id' => $noProvince->id, 'f5a0' => '2993', 'f5a1' => '0', 'f5a2' => '10100',
+            'work_province_id' => null, 'work_city_id' => $jakartaPusat->id,
+        ]);
+
+        $row = $this->exportedTracerRow();
+        $this->assertSame('ID', $row['F5A0']);
+        $this->assertSame(10000, (int) $row['F5A1']);
+        $this->assertSame(10100, (int) $row['F5A2']);
+
+        $noProvince->tracerResponse->update(['work_province_id' => $banten->id, 'f5a1' => '280000']);
+
+        $row = $this->exportedTracerRow();
+        $this->assertSame(280000, (int) $row['F5A1']);
+        $this->assertNull($row['F5A2']);
     }
 
     public function test_the_tracer_export_form_renders(): void
