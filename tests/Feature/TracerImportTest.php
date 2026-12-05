@@ -95,7 +95,7 @@ class TracerImportTest extends TestCase
         ]);
     }
 
-    public function test_a_non_country_code_in_f5a0_becomes_id_when_the_work_province_is_in_indonesia(): void
+    public function test_codes_like_2993_become_id_in_f5a0_and_are_dropped_from_f5e(): void
     {
         $province = Province::factory()->create(['code' => '33', 'name' => 'Jawa Tengah']);
         $alumni = Alumni::factory()->create(['nim' => 'A1A100AAA']);
@@ -105,6 +105,7 @@ class TracerImportTest extends TestCase
             'F8' => 1,
             'F5A0' => 2993,
             'F5A1' => $province->code,
+            'F5E' => 2993,
         ]]);
 
         $admin = User::factory()->create();
@@ -115,6 +116,7 @@ class TracerImportTest extends TestCase
         $this->assertDatabaseHas('tracer_responses', [
             'alumni_id' => $alumni->id,
             'f5a0' => 'ID',
+            'f5e' => null,
             'work_province_id' => $province->id,
         ]);
     }

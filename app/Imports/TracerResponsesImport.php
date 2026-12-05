@@ -206,6 +206,8 @@ class TracerResponsesImport implements SkipsEmptyRows, ToCollection, WithCalcula
         }
 
         $data['f5a0'] = CountryCode::normalize($data['f5a0'], $workProvince);
+        // Imported files have carried values like 2993 here; anything but Belum/Sudah is dropped.
+        $data['f5e'] = in_array($data['f5e'], TracerFieldCodes::F5E_VALUES, true) ? $data['f5e'] : null;
 
         return $data;
     }

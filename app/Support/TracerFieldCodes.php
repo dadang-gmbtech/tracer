@@ -12,6 +12,9 @@ namespace App\Support;
  */
 class TracerFieldCodes
 {
+    /** F5E (usaha sudah berizin/terdaftar?): 0 = Belum, 1 = Sudah. */
+    public const F5E_VALUES = [0, 1];
+
     /** @return list<string> all f-codes, in export/import column order */
     public static function codes(): array
     {
