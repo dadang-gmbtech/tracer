@@ -2,16 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Exports\ProvinceTemplateExport;
 use App\Http\Controllers\Controller;
-use App\Imports\ProvincesImport;
 use App\Models\Country;
 use App\Models\Province;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProvinceController extends Controller
 {
@@ -71,25 +67,5 @@ class ProvinceController extends Controller
         $province->delete();
 
         return redirect()->route('admin.provinces.index')->with('status', 'Provinsi berhasil dihapus.');
-    }
-
-    public function template(): BinaryFileResponse
-    {
-        $this->authorize('create', Province::class);
-
-        return Excel::download(new ProvinceTemplateExport, 'template-provinsi.xlsx');
-    }
-
-    public function import(Request $request): RedirectResponse
-    {
-        $this->authorize('create', Province::class);
-
-        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv']]);
-
-        $import = new ProvincesImport;
-        Excel::import($import, $request->file('file'));
-
-        return redirect()->route('admin.provinces.index')
-            ->with('status', "{$import->created} provinsi baru dibuat, {$import->updated} provinsi diperbarui.");
     }
 }

@@ -46,8 +46,12 @@ class CitiesImport implements SkipsEmptyRows, ToCollection, WithCalculatedFormul
                 continue;
             }
 
-            $provinceId = Province::where('code', $provinceCode)->value('id')
-                ?? Province::whereRaw('LOWER(name) = ?', [mb_strtolower($provinceName)])->value('id');
+            // "Luar Negeri" (999999) comes with no province of its own; it
+            // belongs to the province of the same code and name.
+            $provinceId = $provinceCode === '' && $provinceName === ''
+                ? Province::where('code', $cityCode)->value('id')
+                : Province::where('code', $provinceCode)->value('id')
+                    ?? Province::whereRaw('LOWER(name) = ?', [mb_strtolower($provinceName)])->value('id');
 
             if (! $provinceId) {
                 $this->skipped++;

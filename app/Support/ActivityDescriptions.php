@@ -67,6 +67,7 @@ class ActivityDescriptions
         'countries' => 'negara',
         'provinces' => 'provinsi',
         'cities' => 'kabupaten/kota',
+        'master-wilayah' => 'master wilayah',
         'ump' => 'UMP',
         'questions' => 'pertanyaan tambahan',
     ];

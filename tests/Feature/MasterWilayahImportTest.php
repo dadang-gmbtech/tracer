@@ -2,23 +2,28 @@
 
 namespace Tests\Feature;
 
+use App\Models\City;
 use App\Models\Country;
 use App\Models\Province;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 /**
- * Covers CountriesImport/ProvincesImport/CitiesImport, which all read the
- * same column shapes as the official "master wilayah negara provinsi kota
- * kabupaten" spreadsheet's three sheets (Daftar Negara / Daftar Provinsi /
- * Daftar Kota atau Kabupaten).
+ * Covers MasterWilayahController::import(): one master_wilayah.xlsx, with
+ * its three sheets (Daftar Negara / Daftar Provinsi / Daftar Kota atau
+ * Kabupaten), fills countries, provinces and cities in a single upload.
  */
 class MasterWilayahImportTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const CITY_HEADERS = ['Kode Wilayah Negara', 'Negara', 'Kode Wilayah Provinsi', 'Provinsi', 'Kode Wilayah Kota/Kabupaten', 'Kota/Kabupaten'];
 
     protected function setUp(): void
     {
@@ -26,115 +31,134 @@ class MasterWilayahImportTest extends TestCase
         $this->seed(RolesAndPermissionsSeeder::class);
     }
 
-    private function csvFile(string $filename, array $headers, array $rows): UploadedFile
+    /**
+     * A workbook shaped like master_wilayah.xlsx. Cells are written as text,
+     * as in the official file, so codes keep their leading zero.
+     *
+     * @param  list<list<string>>  $countries
+     * @param  list<list<string>>  $provinces
+     * @param  list<list<string>>  $cities
+     */
+    private function masterWilayahFile(array $countries = [], array $provinces = [], array $cities = []): UploadedFile
     {
-        $lines = [implode(',', $headers)];
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->removeSheetByIndex(0);
 
-        foreach ($rows as $row) {
-            $lines[] = implode(',', $row);
+        foreach ([
+            'Daftar Negara' => [['Kode Wilayah Negara', 'Negara'], ...$countries],
+            'Daftar Provinsi' => [['Kode Wilayah Negara', 'Negara', 'Kode Wilayah Provinsi', 'Provinsi'], ...$provinces],
+            'Daftar Kota atau Kabupaten' => [self::CITY_HEADERS, ...$cities],
+        ] as $title => $rows) {
+            $sheet = $spreadsheet->createSheet();
+            $sheet->setTitle($title);
+
+            foreach ($rows as $r => $row) {
+                foreach ($row as $c => $value) {
+                    $sheet->setCellValueExplicit([$c + 1, $r + 1], $value, 's');
+                }
+            }
         }
 
-        return UploadedFile::fake()->createWithContent($filename, implode("\n", $lines));
+        $path = tempnam(sys_get_temp_dir(), 'wilayah').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+
+        return new UploadedFile($path, 'master_wilayah.xlsx', null, null, true);
     }
 
-    public function test_admin_universitas_can_import_countries(): void
+    public function test_one_master_wilayah_file_imports_countries_provinces_and_cities(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('Admin Universitas');
 
-        $file = $this->csvFile('negara.csv', ['Kode Wilayah Negara', 'Negara'], [
-            ['ID', 'Indonesia'],
-            ['AE', 'United Arab Emirates'],
-        ]);
+        $file = $this->masterWilayahFile(
+            [['ID', 'Indonesia'], ['AE', 'United Arab Emirates']],
+            [['ID', 'Indonesia', '010000', 'Prov. D.K.I. Jakarta'], ['ID', 'Indonesia', '020000', 'Prov. Jawa Barat']],
+            [
+                ['ID', 'Prov. D.K.I. Jakarta', '010000', 'Prov. D.K.I. Jakarta', '010100', 'Kab. Kepulauan Seribu'],
+                ['ID', 'Prov. Jawa Barat', '020000', 'Prov. Jawa Barat', '020500', 'Kab. Bogor'],
+            ],
+        );
 
-        $response = $this->actingAs($admin)->post(route('admin.countries.import'), ['file' => $file]);
-
-        $response->assertRedirect(route('admin.countries.index'));
-        $this->assertDatabaseHas('countries', ['code' => 'ID', 'name' => 'Indonesia']);
-        $this->assertDatabaseHas('countries', ['code' => 'AE', 'name' => 'United Arab Emirates']);
-    }
-
-    public function test_importing_provinces_strips_the_prov_prefix_and_links_the_country(): void
-    {
-        $admin = User::factory()->create();
-        $admin->assignRole('Admin Universitas');
-        $indonesia = Country::factory()->create(['code' => 'ID', 'name' => 'Indonesia']);
-
-        $file = $this->csvFile('provinsi.csv', ['Kode Wilayah Negara', 'Negara', 'Kode Wilayah Provinsi', 'Provinsi'], [
-            ['ID', 'Indonesia', '010000', 'Prov. D.K.I. Jakarta'],
-        ]);
-
-        $response = $this->actingAs($admin)->post(route('admin.provinces.import'), ['file' => $file]);
+        $response = $this->actingAs($admin)
+            ->from(route('admin.provinces.index'))
+            ->post(route('admin.master-wilayah.import'), ['file' => $file]);
 
         $response->assertRedirect(route('admin.provinces.index'));
-        $this->assertDatabaseHas('provinces', [
-            'code' => '010000',
-            'name' => 'D.K.I. Jakarta',
-            'country_id' => $indonesia->id,
-        ]);
+        $response->assertSessionHas('status', fn (string $status) => str_contains($status, 'Kabupaten/kota: 2 baru'));
+
+        $indonesia = Country::where('code', 'ID')->firstOrFail();
+        $this->assertDatabaseHas('countries', ['code' => 'AE', 'name' => 'United Arab Emirates']);
+        $this->assertDatabaseHas('provinces', ['code' => '010000', 'name' => 'D.K.I. Jakarta', 'country_id' => $indonesia->id]);
+
+        $jabar = Province::where('code', '020000')->firstOrFail();
+        $this->assertSame('Jawa Barat', $jabar->name);
+        $this->assertDatabaseHas('cities', ['province_id' => $jabar->id, 'code' => '020500', 'name' => 'Kab. Bogor']);
+        $this->assertSame(2, City::count());
+        // No sheet's rows leak into another's table.
+        $this->assertDatabaseMissing('provinces', ['name' => 'Indonesia']);
     }
 
-    public function test_importing_a_province_that_already_exists_updates_its_code_instead_of_duplicating_it(): void
+    public function test_the_luar_negeri_city_is_placed_under_the_luar_negeri_province(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('Admin Universitas');
-        Country::factory()->create(['code' => 'ID', 'name' => 'Indonesia']);
+
+        // As in the official file: neither row carries a country or a province.
+        $file = $this->masterWilayahFile(
+            [['ID', 'Indonesia']],
+            [['', '', '999999', 'Luar Negeri']],
+            [['', '', '', '', '999999', 'Luar Negeri']],
+        );
+
+        $this->actingAs($admin)->post(route('admin.master-wilayah.import'), ['file' => $file]);
+
+        $luarNegeri = Province::where('code', '999999')->firstOrFail();
+        $this->assertDatabaseHas('cities', ['province_id' => $luarNegeri->id, 'code' => '999999', 'name' => 'Luar Negeri']);
+    }
+
+    public function test_reimporting_updates_existing_rows_instead_of_duplicating_them(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
 
         // Pre-existing row under the old BPS-style code, matching by name only.
         $existing = Province::factory()->create(['code' => '33', 'name' => 'Jawa Tengah']);
 
-        $file = $this->csvFile('provinsi.csv', ['Kode Wilayah Negara', 'Negara', 'Kode Wilayah Provinsi', 'Provinsi'], [
-            ['ID', 'Indonesia', '030000', 'Prov. Jawa Tengah'],
-        ]);
+        $file = $this->masterWilayahFile(
+            [['ID', 'Indonesia']],
+            [['ID', 'Indonesia', '030000', 'Prov. Jawa Tengah']],
+        );
 
-        $this->actingAs($admin)->post(route('admin.provinces.import'), ['file' => $file]);
+        $this->actingAs($admin)->post(route('admin.master-wilayah.import'), ['file' => $file]);
 
         $this->assertSame(1, Province::where('name', 'Jawa Tengah')->count());
         $this->assertDatabaseHas('provinces', ['id' => $existing->id, 'code' => '030000']);
     }
 
-    public function test_importing_cities_matches_the_province_by_code_and_creates_the_city(): void
+    public function test_the_template_has_the_three_master_wilayah_sheets(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('Admin Universitas');
-        $province = Province::factory()->create(['code' => '020000', 'name' => 'Jawa Barat']);
 
-        $file = $this->csvFile(
-            'kota.csv',
-            ['Kode Wilayah Negara', 'Negara', 'Kode Wilayah Provinsi', 'Provinsi', 'Kode Wilayah Kota/Kabupaten', 'Kota/Kabupaten'],
-            [['ID', 'Indonesia', '020000', 'Prov. Jawa Barat', '020500', 'Kab. Bekasi']]
+        $response = $this->actingAs($admin)->get(route('admin.master-wilayah.template'));
+
+        $response->assertOk();
+        $this->assertSame(
+            ['Daftar Negara', 'Daftar Provinsi', 'Daftar Kota atau Kabupaten'],
+            IOFactory::load($response->getFile()->getPathname())->getSheetNames(),
         );
-
-        $response = $this->actingAs($admin)->post(route('admin.cities.import'), ['file' => $file]);
-
-        $response->assertRedirect(route('admin.cities.index'));
-        $this->assertDatabaseHas('cities', [
-            'province_id' => $province->id,
-            'code' => '020500',
-            'name' => 'Kab. Bekasi',
-        ]);
     }
 
-    public function test_provinces_import_skips_rows_shaped_like_the_negara_sheet(): void
+    public function test_the_master_pages_show_the_single_master_wilayah_import(): void
     {
-        // The official master-wilayah workbook has 3 sheets; Laravel Excel
-        // re-reads the heading row per sheet, so uploading the whole file to
-        // any one of the three import endpoints makes that endpoint's
-        // collection() receive rows from the OTHER sheets too, each shaped
-        // according to their own (different) heading row. Each import must
-        // only act on rows matching its own expected column count.
         $admin = User::factory()->create();
         $admin->assignRole('Admin Universitas');
-        Country::factory()->create(['code' => 'ID', 'name' => 'Indonesia']);
 
-        $file = $this->csvFile('negara-shaped.csv', ['Kode Wilayah Negara', 'Negara'], [
-            ['ID', 'Indonesia'],
-        ]);
-
-        $response = $this->actingAs($admin)->post(route('admin.provinces.import'), ['file' => $file]);
-
-        $response->assertRedirect(route('admin.provinces.index'));
-        $this->assertDatabaseMissing('provinces', ['name' => 'Indonesia']);
+        foreach (['admin.countries.index', 'admin.provinces.index', 'admin.cities.index'] as $route) {
+            $this->actingAs($admin)->get(route($route))
+                ->assertOk()
+                ->assertSee(route('admin.master-wilayah.import'));
+        }
     }
 
     public function test_admin_universitas_can_create_edit_and_delete_a_country(): void
@@ -160,8 +184,9 @@ class MasterWilayahImportTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('Admin Fakultas');
 
-        $file = $this->csvFile('negara.csv', ['Kode Wilayah Negara', 'Negara'], [['ID', 'Indonesia']]);
+        $file = $this->masterWilayahFile([['ID', 'Indonesia']]);
 
-        $this->actingAs($admin)->post(route('admin.countries.import'), ['file' => $file])->assertForbidden();
+        $this->actingAs($admin)->post(route('admin.master-wilayah.import'), ['file' => $file])->assertForbidden();
+        $this->assertDatabaseMissing('countries', ['code' => 'ID']);
     }
 }

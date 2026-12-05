@@ -12,17 +12,7 @@
                 <div class="bg-green-50 text-green-700 text-sm rounded-md p-4">{{ session('status') }}</div>
             @endif
 
-            <div class="bg-white shadow-sm rounded-lg p-4">
-                <p class="text-sm font-medium text-gray-700 mb-2">Impor massal via Excel</p>
-                <div class="flex flex-wrap items-center gap-3">
-                    <a href="{{ route('admin.cities.template') }}" class="text-sm text-blue-600 hover:underline">Unduh Template</a>
-                    <form method="POST" action="{{ route('admin.cities.import') }}" enctype="multipart/form-data" class="flex items-center gap-2">
-                        @csrf
-                        <input type="file" name="file" required class="text-sm">
-                        <x-secondary-button type="submit">Impor</x-secondary-button>
-                    </form>
-                </div>
-            </div>
+            <x-master-wilayah-import />
 
             <div class="bg-white shadow-sm rounded-lg overflow-hidden">
                 <table class="min-w-full text-sm text-left">
