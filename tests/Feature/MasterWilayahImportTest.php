@@ -135,6 +135,32 @@ class MasterWilayahImportTest extends TestCase
         $this->assertDatabaseHas('provinces', ['id' => $existing->id, 'code' => '030000']);
     }
 
+    public function test_a_code_already_held_by_another_row_updates_that_row_instead_of_failing(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
+
+        $jabar = Province::factory()->create(['code' => '020000', 'name' => 'Jawa Barat']);
+        // Already holds the code, under a different name...
+        $byCode = City::factory()->create(['province_id' => $jabar->id, 'code' => '020500', 'name' => 'Kabupaten Bogor']);
+        // ...while another row has the file's name but no code yet.
+        City::factory()->create(['province_id' => $jabar->id, 'code' => null, 'name' => 'Kab. Bogor']);
+        // A province name taken by one row, its code by another.
+        Province::factory()->create(['code' => '33', 'name' => 'Jawa Tengah']);
+        $jatengByCode = Province::factory()->create(['code' => '030000', 'name' => 'Prov Jateng']);
+
+        $file = $this->masterWilayahFile(
+            [['ID', 'Indonesia']],
+            [['ID', 'Indonesia', '020000', 'Prov. Jawa Barat'], ['ID', 'Indonesia', '030000', 'Prov. Jawa Tengah']],
+            [['ID', 'Prov. Jawa Barat', '020000', 'Prov. Jawa Barat', '020500', 'Kab. Bogor']],
+        );
+
+        $this->actingAs($admin)->post(route('admin.master-wilayah.import'), ['file' => $file])->assertRedirect();
+
+        $this->assertDatabaseHas('cities', ['id' => $byCode->id, 'code' => '020500', 'name' => 'Kab. Bogor']);
+        $this->assertDatabaseHas('provinces', ['id' => $jatengByCode->id, 'code' => '030000', 'name' => 'Jawa Tengah']);
+    }
+
     public function test_the_template_has_the_three_master_wilayah_sheets(): void
     {
         $admin = User::factory()->create();

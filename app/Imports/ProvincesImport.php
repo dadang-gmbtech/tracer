@@ -17,12 +17,12 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
  * here before saving). Rows from the sheet's other two sheets are skipped
  * (see the column-count guard, mirroring CountriesImport/CitiesImport).
  *
- * Matches existing rows by name first, not by code — the national code
- * scheme changed over time (older rows in this app may carry a different
- * code format), and matching by name means re-running this import just
- * corrects the code/country on the existing row instead of creating a
- * duplicate that would orphan every alumni/tracer_responses row already
- * pointing at the original province id.
+ * Matches an existing row by code first (codes are unique, so renaming
+ * another row to a code already taken would violate provinces_code_unique),
+ * then by name — the national code scheme changed over time (older rows may
+ * carry a BPS code such as 33), and matching by name corrects the code on
+ * the existing row instead of creating a duplicate that would orphan every
+ * alumni/tracer_responses row already pointing at the original province id.
  */
 class ProvincesImport implements SkipsEmptyRows, ToCollection, WithCalculatedFormulas, WithHeadingRow
 {
@@ -47,8 +47,8 @@ class ProvincesImport implements SkipsEmptyRows, ToCollection, WithCalculatedFor
 
             $countryId = $countryCode !== '' ? Country::where('code', $countryCode)->value('id') : null;
 
-            $province = Province::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first()
-                ?? Province::where('code', $code)->first();
+            $province = Province::where('code', $code)->first()
+                ?? Province::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
 
             if ($province) {
                 $province->update(['code' => $code, 'name' => $name, 'country_id' => $countryId]);

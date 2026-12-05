@@ -18,9 +18,11 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
  * slugs the heading). Rows from the sheet's other two sheets are skipped
  * (see the column-count guard, mirroring CountriesImport/ProvincesImport).
  *
- * Matches existing rows by name within the resolved province, not by code,
- * for the same reason as ProvincesImport — re-running this import corrects
- * the code on the existing row rather than creating a duplicate.
+ * Matches an existing row by code first (codes are unique, so a row already
+ * holding this code is the one to update — creating or renaming another to
+ * it would violate cities_code_unique), then by name within the resolved
+ * province, so a row from an older code scheme gets its code corrected
+ * instead of duplicated. The file is authoritative for the name/province.
  */
 class CitiesImport implements SkipsEmptyRows, ToCollection, WithCalculatedFormulas, WithHeadingRow
 {
@@ -59,12 +61,13 @@ class CitiesImport implements SkipsEmptyRows, ToCollection, WithCalculatedFormul
                 continue;
             }
 
-            $city = City::where('province_id', $provinceId)
-                ->whereRaw('LOWER(name) = ?', [mb_strtolower($cityName)])
-                ->first();
+            $city = City::where('code', $cityCode)->first()
+                ?? City::where('province_id', $provinceId)
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($cityName)])
+                    ->first();
 
             if ($city) {
-                $city->update(['code' => $cityCode]);
+                $city->update(['code' => $cityCode, 'province_id' => $provinceId, 'name' => $cityName]);
                 $this->updated++;
             } else {
                 City::create(['province_id' => $provinceId, 'code' => $cityCode, 'name' => $cityName]);
