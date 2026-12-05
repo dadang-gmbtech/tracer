@@ -20,6 +20,27 @@ class TracerValueParser
         return $v === '' ? null : $v;
     }
 
+    /**
+     * The ways a kode wilayah (F5A1/F5A2, e.g. "020000") may have been
+     * written: as-is, and, when Excel stored it as a number and dropped the
+     * leading zero (20000), padded back to the six digits of the national
+     * scheme. 0 means "not filled".
+     *
+     * @return list<string>
+     */
+    public static function wilayahCodeCandidates(mixed $v): array
+    {
+        $v = self::str($v);
+
+        if ($v === null || preg_match('/^0+$/', $v)) {
+            return [];
+        }
+
+        $padded = ctype_digit($v) ? str_pad($v, 6, '0', STR_PAD_LEFT) : $v;
+
+        return array_values(array_unique([$v, $padded]));
+    }
+
     public static function int(mixed $v): ?int
     {
         $v = trim((string) $v);

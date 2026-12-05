@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Alumni;
+use App\Models\City;
 use App\Models\Faculty;
 use App\Models\Province;
 use App\Models\StudyProgram;
@@ -118,6 +119,34 @@ class TracerImportTest extends TestCase
             'f5a0' => 'ID',
             'f5e' => null,
             'work_province_id' => $province->id,
+        ]);
+    }
+
+    public function test_wilayah_codes_that_excel_stored_as_numbers_still_match_the_master(): void
+    {
+        $jabar = Province::factory()->create(['code' => '020000', 'name' => 'Jawa Barat']);
+        $bogor = City::factory()->create(['code' => '020500', 'province_id' => $jabar->id]);
+        $alumni = Alumni::factory()->create(['nim' => 'A1A100AAA']);
+
+        $file = $this->csvFile([[
+            'NIM/Nomor Mhs' => $alumni->nim,
+            'F8' => 1,
+            'F5A1' => 20000,
+            'F5A2' => 20500,
+        ]]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('Admin Universitas');
+
+        $this->actingAs($admin)->post(route('tracer.import'), ['file' => $file]);
+
+        $this->assertDatabaseHas('tracer_responses', [
+            'alumni_id' => $alumni->id,
+            'f5a0' => 'ID',
+            'f5a1' => '020000',
+            'f5a2' => '020500',
+            'work_province_id' => $jabar->id,
+            'work_city_id' => $bogor->id,
         ]);
     }
 

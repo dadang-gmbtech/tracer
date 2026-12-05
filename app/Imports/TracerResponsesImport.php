@@ -196,20 +196,40 @@ class TracerResponsesImport implements SkipsEmptyRows, ToCollection, WithCalcula
 
     private function mapRow(Collection $row, Collection $provincesByCode, Collection $citiesByCode): array
     {
-        $workProvince = $provincesByCode->get(TracerValueParser::str($row['f5a1'] ?? null));
-        $workCityId = $citiesByCode->get(TracerValueParser::str($row['f5a2'] ?? null))?->id;
+        $workProvince = $this->findByWilayahCode($provincesByCode, $row['f5a1'] ?? null);
+        $workCity = $this->findByWilayahCode($citiesByCode, $row['f5a2'] ?? null);
 
-        $data = ['work_province_id' => $workProvince?->id, 'work_city_id' => $workCityId];
+        $data = ['work_province_id' => $workProvince?->id, 'work_city_id' => $workCity?->id];
 
         foreach (TracerFieldCodes::codes() as $code) {
             $data[$code] = $this->castValue($code, $row[$code] ?? null);
         }
 
         $data['f5a0'] = CountryCode::normalize($data['f5a0'], $workProvince);
+        // Store the master's code (with its leading zero), not Excel's 20000.
+        $data['f5a1'] = $workProvince?->code ?? $data['f5a1'];
+        $data['f5a2'] = $workCity?->code ?? $data['f5a2'];
         // Imported files have carried values like 2993 here; anything but Belum/Sudah is dropped.
         $data['f5e'] = in_array($data['f5e'], TracerFieldCodes::F5E_VALUES, true) ? $data['f5e'] : null;
 
         return $data;
+    }
+
+    /**
+     * @template T of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Collection<string, T>  $byCode
+     * @return T|null
+     */
+    private function findByWilayahCode(Collection $byCode, mixed $raw): mixed
+    {
+        foreach (TracerValueParser::wilayahCodeCandidates($raw) as $code) {
+            if ($byCode->has($code)) {
+                return $byCode->get($code);
+            }
+        }
+
+        return null;
     }
 
     private function castValue(string $code, mixed $value): mixed

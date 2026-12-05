@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\City;
 use App\Models\Province;
 use App\Models\TracerResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,6 +43,26 @@ class FixTracerCodesCommandTest extends TestCase
         $this->assertNull($invalid->fresh()->f5e);
         $this->assertSame(0, (int) $belum->fresh()->f5e);
         $this->assertSame(1, (int) $sudah->fresh()->f5e);
+    }
+
+    public function test_codes_excel_stored_as_numbers_get_their_leading_zero_back_and_resolve_the_work_location(): void
+    {
+        $jabar = Province::factory()->create(['code' => '020000', 'name' => 'Jawa Barat']);
+        $bogor = City::factory()->create(['code' => '020500', 'province_id' => $jabar->id]);
+
+        $response = TracerResponse::factory()->create([
+            'f5a0' => '2993', 'f5a1' => '20000', 'f5a2' => '20500',
+            'work_province_id' => null, 'work_city_id' => null,
+        ]);
+
+        $this->artisan('app:fix-tracer-codes')->assertSuccessful();
+
+        $response->refresh();
+        $this->assertSame('020000', $response->f5a1);
+        $this->assertSame('020500', $response->f5a2);
+        $this->assertSame($jabar->id, $response->work_province_id);
+        $this->assertSame($bogor->id, $response->work_city_id);
+        $this->assertSame('ID', $response->f5a0);
     }
 
     public function test_dry_run_reports_changes_without_saving_them(): void
